@@ -235,7 +235,7 @@ public func openAnvaNewThreadFromControl() {
           let url = URL(string: "anva://new_thread") else {
         return
     }
-    delegate.openUrlWhenReady(url: url)
+    delegate.openUrlWhenReady(url: url, external: true)
 }
 
 @objc(AppDelegate) class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate, UNUserNotificationCenterDelegate, URLSessionDelegate, URLSessionTaskDelegate {

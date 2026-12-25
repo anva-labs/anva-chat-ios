@@ -1352,7 +1352,9 @@ func openResolvedUrlImpl(
                 }
             }
         
-            if let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController {
+            if let rootController = context.sharedContext.mainWindow?.viewController as? TelegramRootController {
+                rootController.dismissPresentedOverlays()
+            } else if let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController {
                 for controller in navigationController.overlayControllers {
                     controller.dismiss()
                 }

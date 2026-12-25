@@ -328,6 +328,11 @@ public class InstantPageGalleryController: ViewController, StandalonePresentable
     @objc private func donePressed() {
         self.dismiss(forceAway: false)
     }
+
+    override public func dismiss(completion: (() -> Void)? = nil) {
+        self._hiddenMedia.set(.single(nil))
+        super.dismiss(completion: completion)
+    }
     
     private func dismiss(forceAway: Bool) {
         var animatedOutNode = true
