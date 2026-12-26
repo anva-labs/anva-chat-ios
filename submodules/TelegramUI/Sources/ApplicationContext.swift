@@ -325,6 +325,12 @@ final class AuthorizedApplicationContext {
             }
 
             if let strongSelf = self, let (messages, _, notify, threadData) = messageList.last, let firstMessage = messages.first {
+                #if DEBUG
+                if !AnvaDevOnlyPeerFilter.isPeerAllowed(firstMessage.id.peerId) {
+                    Logger.shared.log("AnvaDevOnlyPeerFilter", "Suppressed in-app notification for peer \(firstMessage.id.peerId)")
+                    return
+                }
+                #endif
                 if UIApplication.shared.applicationState == .active {
                     let botThreadId: Int64?
                     if let user = firstMessage.peers[firstMessage.id.peerId] as? TelegramUser,
@@ -902,6 +908,12 @@ final class AuthorizedApplicationContext {
     }
     
     private func openBotNotificationThread(peerId: EnginePeer.Id, threadId: Int64, messageId: EngineMessage.Id?) {
+        #if DEBUG
+        guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+            Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openBotNotificationThread for peer \(peerId)")
+            return
+        }
+        #endif
         if let controller = self.rootController.topViewController as? ChatControllerImpl,
            controller.chatLocation.peerId == peerId, controller.chatLocation.threadId == threadId,
            controller.subject != .scheduledMessages {
@@ -934,6 +946,16 @@ final class AuthorizedApplicationContext {
     }
 
     func openChatWithPeerId(peerId: EnginePeer.Id, threadId: Int64?, messageId: EngineMessage.Id? = nil, notificationMessageId: EngineMessage.Id? = nil, activateInput: Bool = false, storyId: EngineStoryId?, openAppIfAny: Bool = false, alwaysKeepMessageId: Bool = false) -> Signal<Never, NoError> {
+        #if DEBUG
+        if let storyId, !AnvaDevOnlyPeerFilter.isPeerAllowed(storyId.peerId) {
+            Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openChatWithPeerId story for peer \(storyId.peerId)")
+            return .complete()
+        }
+        guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+            Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openChatWithPeerId for peer \(peerId)")
+            return .complete()
+        }
+        #endif
         if let storyId {
             let controllers = self.rootController.viewControllers.filter { !($0 is StoryContainerScreen) }
             self.rootController.setViewControllers(controllers, animated: false)
@@ -1043,6 +1065,12 @@ final class AuthorizedApplicationContext {
                     return
                 }
                 let botPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(value))
+                #if DEBUG
+                guard AnvaDevOnlyPeerFilter.isPeerAllowed(botPeerId) else {
+                    Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked ask_my_bot URL for peer \(botPeerId)")
+                    return
+                }
+                #endif
                 if let value = queryItems.first(where: { $0.name == "photos" })?.value,
                    let sessionId = UUID(uuidString: value) {
                     let photos = self.takeAnvaSharedPhotos(sessionId: sessionId)

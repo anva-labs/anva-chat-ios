@@ -22,6 +22,12 @@ import ChatMessageNotificationItem
 import FaceScanScreen
 
 public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParams) {
+    #if DEBUG
+    if !AnvaDevOnlyPeerFilter.isPeerAllowed(params.chatLocation.peerId) {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked navigateToChatController for peer \(params.chatLocation.peerId)")
+        return
+    }
+    #endif
     if case let .peer(peer) = params.chatLocation {
         let _ = params.context.engine.peers.ensurePeerIsLocallyAvailable(peer: peer).startStandalone()
     }

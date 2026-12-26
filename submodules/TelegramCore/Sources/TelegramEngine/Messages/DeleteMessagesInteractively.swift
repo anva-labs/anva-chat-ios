@@ -10,6 +10,13 @@ private enum EphemeralDeleteMessageRequest {
 }
 
 func _internal_deleteMessagesInteractively(account: Account, messageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false) -> Signal<Void, NoError> {
+    #if DEBUG
+    let messageIds = messageIds.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0.peerId) }
+    guard !messageIds.isEmpty else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked deleteMessagesInteractively for disallowed peer")
+        return .complete()
+    }
+    #endif
     return account.postbox.transaction { transaction -> [EphemeralDeleteMessageRequest] in
         var ephemeralRequests: [EphemeralDeleteMessageRequest] = []
         for messageId in messageIds where messageId.namespace == Namespaces.Message.EphemeralLocal || messageId.namespace == Namespaces.Message.WelcomeMessageCloud {
@@ -172,6 +179,12 @@ func deleteMessagesInteractively(transaction: Transaction, stateManager: Account
 }
 
 func _internal_clearHistoryInRangeInteractively(postbox: Postbox, peerId: PeerId, threadId: Int64?, minTimestamp: Int32, maxTimestamp: Int32, type: InteractiveHistoryClearingType) -> Signal<Void, NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked clearHistoryInRangeInteractively for peer \(peerId)")
+        return .complete()
+    }
+    #endif
     return postbox.transaction { transaction -> Void in
         if peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudGroup || peerId.namespace == Namespaces.Peer.CloudChannel {
             cloudChatAddClearHistoryOperation(transaction: transaction, peerId: peerId, threadId: threadId, explicitTopMessageId: nil, minTimestamp: minTimestamp, maxTimestamp: maxTimestamp, type: CloudChatClearHistoryType(type))
@@ -205,6 +218,12 @@ func _internal_clearHistoryInRangeInteractively(postbox: Postbox, peerId: PeerId
 }
 
 func _internal_clearHistoryInteractively(postbox: Postbox, peerId: PeerId, threadId: Int64?, type: InteractiveHistoryClearingType) -> Signal<Void, NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked clearHistoryInteractively for peer \(peerId)")
+        return .complete()
+    }
+    #endif
     return postbox.transaction { transaction -> Void in
         if peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudGroup || peerId.namespace == Namespaces.Peer.CloudChannel {
             cloudChatAddClearHistoryOperation(transaction: transaction, peerId: peerId, threadId: threadId, explicitTopMessageId: nil, minTimestamp: nil, maxTimestamp: nil, type: CloudChatClearHistoryType(type))
@@ -266,6 +285,12 @@ func _internal_clearHistoryInteractively(postbox: Postbox, peerId: PeerId, threa
 }
 
 func _internal_clearAuthorHistory(account: Account, peerId: PeerId, memberId: PeerId) -> Signal<Void, NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked clearAuthorHistory for peer \(peerId)")
+        return .complete()
+    }
+    #endif
     return account.postbox.transaction { transaction -> Signal<Void, NoError> in
         if let peer = transaction.getPeer(peerId), let memberPeer = transaction.getPeer(memberId), let inputChannel = apiInputChannel(peer), let inputUser = apiInputPeer(memberPeer) {
             let signal = peer.isMonoForum ? .fail(true) : account.network.request(Api.functions.channels.deleteParticipantHistory(channel: inputChannel, participant: inputUser))

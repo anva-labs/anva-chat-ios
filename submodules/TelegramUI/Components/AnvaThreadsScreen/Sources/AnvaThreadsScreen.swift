@@ -558,6 +558,9 @@ public final class AnvaThreadsScreen: ViewController, UITableViewDataSource, UIT
             ChatTextInputState(inputText: NSAttributedString(string: "\($0.absoluteString)\n"))
         }
         if let botPeerId {
+            guard AnvaDevOnlyPeerFilter.isPeerAllowed(botPeerId) else {
+                return
+            }
             self.openPeerDisposable.set((self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: botPeerId))
             |> deliverOnMainQueue).startStrict(next: { [weak self] peer in
                 guard let self, let peer, self.isThreadModeBot(peer) else {
@@ -587,7 +590,9 @@ public final class AnvaThreadsScreen: ViewController, UITableViewDataSource, UIT
                 return (peer, item.lastActivityTimestamp)
             }
             let chatActivity = (rootChats.items + archivedChats.items).compactMap { item -> BotActivity? in
-                guard let peer = item.renderedPeer.peer, self.isThreadModeBot(peer),
+                guard let peer = item.renderedPeer.peer,
+                      AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id),
+                      self.isThreadModeBot(peer),
                       let timestamp = item.messages.map(\.timestamp).max() else {
                     return nil
                 }

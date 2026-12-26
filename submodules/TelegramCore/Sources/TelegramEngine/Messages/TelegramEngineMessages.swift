@@ -261,6 +261,13 @@ public extension TelegramEngine {
         }
 
         public func deleteMessagesInteractively(messageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false) -> Signal<Void, NoError> {
+            #if DEBUG
+            let messageIds = messageIds.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0.peerId) }
+            guard !messageIds.isEmpty else {
+                Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked deleteMessagesInteractively for disallowed peer")
+                return .complete()
+            }
+            #endif
             self.account.stateManager.messagesRemovedContext.addIsMessagesDeletedInteractively(ids: messageIds.map { id -> DeletedMessageId in
                 if id.namespace == Namespaces.Message.Cloud && (id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup) {
                     return .global(id.id)

@@ -3944,6 +3944,28 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 let previousAdsHidden = previousAdsHidden.swap(strongSelf.adsHidden)
 
                 var entriesAndFlags = foundItems?.0
+                #if DEBUG
+                if AnvaDevOnlyPeerFilter.isActive, let entries = entriesAndFlags {
+                    entriesAndFlags = entries.filter { entry in
+                        switch entry {
+                        case let .topic(peer, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id)
+                        case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id)
+                        case .adPeer, .addContact:
+                            return false
+                        case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id)
+                        case let .globalPeer(foundPeer, _, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(foundPeer.peer.id)
+                        case let .message(message, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(message.id.peerId)
+                        case .messagePlaceholder, .emptyMessagesFooter:
+                            return true
+                        }
+                    }
+                }
+                #endif
 
                 let isSearching = foundItems?.1 ?? false
                 let currentQuery = foundItems?.2
