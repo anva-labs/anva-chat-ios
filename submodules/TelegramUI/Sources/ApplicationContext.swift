@@ -170,7 +170,13 @@ final class AuthorizedApplicationContext {
         self.context = context
 
         self.showCallsTab = showCallsTab
-        self.showNewsTab = isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 })
+        // `context.isPremium` is the stored account peer's from the context's creation (`AccountInitialData.premium`), so
+        // under `news_feed = premium` a Premium account's tab bar is built with News, not given it once the peer is read.
+        self.showNewsTab = isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium)
+        // Before the root controller: its chat list comes from the factory, which follows this decision.
+        let _ = context.sharedContextImpl.latchChatListV2(appConfiguration: context.currentAppConfiguration.with { $0 }, accountId: context.account.id)
+        // Before the root controller too: its Settings tab follows this decision.
+        let _ = context.sharedContextImpl.latchSettingsV2(appConfiguration: context.currentAppConfiguration.with { $0 }, accountId: context.account.id)
         
         self.notificationController = NotificationContainerController(context: context)
         
@@ -816,10 +822,10 @@ final class AuthorizedApplicationContext {
             }
         }
         self.context.account.importableContacts.set(optionalImportableContacts)
-        self.context.sharedContext.deviceContactPhoneNumbers.set(optionalImportableContacts
+        self.context.sharedContext.deviceContactPhoneNumbers.set(.single(Set()) |> then(optionalImportableContacts
         |> map { contacts in
             return Set(contacts.keys.map { cleanPhoneNumber($0.rawValue) })
-        })
+        }))
         
         let previousTheme = Atomic<PresentationTheme?>(value: nil)
         self.presentationDataDisposable = (context.sharedContext.presentationData
@@ -849,9 +855,15 @@ final class AuthorizedApplicationContext {
             }
         })
 
-        self.showNewsTabDisposable = (context.appConfiguration
-        |> map { appConfiguration -> Bool in
-            return isNewsFeedEnabled(appConfiguration: appConfiguration)
+        // `news_feed = premium` follows the account's Premium status too: the tab comes and goes with a subscription.
+        let isPremiumSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+        |> map { peer -> Bool in
+            return peer?.isPremium ?? false
+        }
+        |> distinctUntilChanged
+        self.showNewsTabDisposable = (combineLatest(context.appConfiguration, isPremiumSignal)
+        |> map { appConfiguration, isPremium -> Bool in
+            return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isPremium)
         }
         |> distinctUntilChanged
         |> deliverOnMainQueue).start(next: { [weak self] value in
@@ -913,10 +925,11 @@ final class AuthorizedApplicationContext {
         }))
     }
     
-    private func openBotNotificationThread(peerId: EnginePeer.Id, threadId: Int64, messageId: EngineMessage.Id?) {
+    private func openBotNotificationThread(peerId: EnginePeer.Id, threadId: Int64, messageId: EngineMessage.Id?, completion: @escaping (ViewController?, Int64?) -> Void = { _, _ in }) {
         #if DEBUG
         guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
             Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openBotNotificationThread for peer \(peerId)")
+            completion(nil, threadId)
             return
         }
         #endif
@@ -931,6 +944,7 @@ final class AuthorizedApplicationContext {
                     forceInCurrentChat: true
                 )
             }
+            completion(controller, threadId)
             return
         }
 
@@ -947,25 +961,40 @@ final class AuthorizedApplicationContext {
             chatController: controller,
             context: self.context,
             chatLocation: location,
-            useExisting: false
+            useExisting: false,
+            completion: { controller in
+                completion(controller, threadId)
+            },
+            chatListCompletion: { controller in
+                completion(controller, threadId)
+            }
         ))
     }
 
-    func openChatWithPeerId(peerId: EnginePeer.Id, threadId: Int64?, messageId: EngineMessage.Id? = nil, notificationMessageId: EngineMessage.Id? = nil, activateInput: Bool = false, storyId: EngineStoryId?, openAppIfAny: Bool = false, alwaysKeepMessageId: Bool = false) -> Signal<Never, NoError> {
+    /// `completion` gets the controller the open put on the navigation stack (the chat, which may be the one already on
+    /// screen, or a forum's topic list), or nil when it opened nothing there. It may come before that controller is on
+    /// screen, and a few routes never report (a story, age verification, Saved Messages opening as a profile).
+    func openChatWithPeerId(peerId: EnginePeer.Id, threadId: Int64?, messageId: EngineMessage.Id? = nil, notificationMessageId: EngineMessage.Id? = nil, activateInput: Bool = false, storyId: EngineStoryId?, openAppIfAny: Bool = false, alwaysKeepMessageId: Bool = false, completion: @escaping (ViewController?, Int64?) -> Void = { _, _ in }) -> Signal<Never, NoError> {
         #if DEBUG
         if let storyId, !AnvaDevOnlyPeerFilter.isPeerAllowed(storyId.peerId) {
             Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openChatWithPeerId story for peer \(storyId.peerId)")
+            completion(nil, threadId)
             return .complete()
         }
         guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
             Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openChatWithPeerId for peer \(peerId)")
+            completion(nil, threadId)
             return .complete()
         }
         #endif
         if let storyId {
             let controllers = self.rootController.viewControllers.filter { !($0 is StoryContainerScreen) }
             self.rootController.setViewControllers(controllers, animated: false)
-            self.rootController.chatListController?.openStoriesFromNotification(peerId: storyId.peerId, storyId: storyId.id)
+            if let chatListController = self.rootController.chatListController {
+                chatListController.openStoriesFromNotification(peerId: storyId.peerId, storyId: storyId.id)
+            } else {
+                completion(nil, threadId)
+            }
             return .complete()
         }
 
@@ -974,6 +1003,7 @@ final class AuthorizedApplicationContext {
             visiblePeerId = peerId
         }
         guard visiblePeerId != peerId || messageId != nil || notificationMessageId != nil else {
+            completion(nil, threadId)
             return .complete()
         }
 
@@ -995,6 +1025,7 @@ final class AuthorizedApplicationContext {
         )
         |> mapToSignal { [weak self] peer, isOutgoingMessage -> Signal<Never, NoError> in
             guard let self, let peer else {
+                completion(nil, threadId)
                 return .complete()
             }
 
@@ -1005,12 +1036,13 @@ final class AuthorizedApplicationContext {
                 isThreadedBot = false
             }
             if isThreadedBot, let threadId {
-                self.openBotNotificationThread(peerId: peerId, threadId: threadId, messageId: notificationMessageId)
+                self.openBotNotificationThread(peerId: peerId, threadId: threadId, messageId: notificationMessageId, completion: completion)
                 return .complete()
             }
 
             let openChat = { [weak self] in
                 guard let self else {
+                    completion(nil, threadId)
                     return
                 }
                 if openAppIfAny, case let .user(user) = peer, let botInfo = user.botInfo, botInfo.flags.contains(.hasWebApp), let parentController = self.rootController.viewControllers.last as? ViewController {
@@ -1029,6 +1061,7 @@ final class AuthorizedApplicationContext {
                         payload: nil,
                         verifyAgeCompletion: nil
                     )
+                    completion(nil, threadId)
                     return
                 }
                 let chatLocation: NavigateToChatControllerParams.Location
@@ -1039,7 +1072,11 @@ final class AuthorizedApplicationContext {
                 } else {
                     chatLocation = .peer(peer)
                 }
-                self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: self.rootController, context: self.context, chatLocation: chatLocation, subject: alwaysKeepMessageId || isOutgoingMessage ? messageId.flatMap { .message(id: .id($0), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false) } : nil, activateInput: activateInput ? .text : nil))
+                self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: self.rootController, context: self.context, chatLocation: chatLocation, subject: alwaysKeepMessageId || isOutgoingMessage ? messageId.flatMap { .message(id: .id($0), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false) } : nil, activateInput: activateInput ? .text : nil, completion: { controller in
+                    completion(controller, threadId)
+                }, chatListCompletion: { controller in
+                    completion(controller, threadId)
+                }))
             }
 
             if isThreadedBot, let notificationMessageId, notificationMessageId.namespace == Namespaces.Message.Cloud {
@@ -1047,7 +1084,11 @@ final class AuthorizedApplicationContext {
                 |> deliverOnMainQueue
                 |> mapToSignal { [weak self] message -> Signal<Never, NoError> in
                     if let message, message.id == notificationMessageId, let threadId = message.threadId, threadId > 0 {
-                        self?.openBotNotificationThread(peerId: peerId, threadId: threadId, messageId: notificationMessageId)
+                        if let self {
+                            self.openBotNotificationThread(peerId: peerId, threadId: threadId, messageId: notificationMessageId, completion: completion)
+                        } else {
+                            completion(nil, threadId)
+                        }
                     } else {
                         openChat()
                     }
@@ -1056,6 +1097,8 @@ final class AuthorizedApplicationContext {
             }
             if visiblePeerId != peerId || messageId != nil {
                 openChat()
+            } else {
+                completion(nil, threadId)
             }
             return .complete()
         }
