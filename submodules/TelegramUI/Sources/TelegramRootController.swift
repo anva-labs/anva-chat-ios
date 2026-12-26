@@ -35,6 +35,8 @@ import ShareWithPeersScreen
 import ChatEmptyNode
 import NewsScreen
 import AnvaThreadsScreen
+import ContextUI
+import TelegramCallsUI
 
 private class DetailsChatPlaceholderNode: ASDisplayNode, NavigationDetailsPlaceholderNode {
     private var presentationData: PresentationData
@@ -327,10 +329,34 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.chatListController?.activateCompose()
     }
 
+    public func dismissPresentedOverlays() {
+        for controller in self.overlayControllers {
+            if let contextController = controller as? ContextController {
+                contextController.dismissNow()
+            } else {
+                controller.dismiss()
+            }
+        }
+        for controller in self.globalOverlayControllers {
+            if controller is VoiceChatOverlayController {
+                continue
+            }
+            if let contextController = controller as? ContextController {
+                contextController.dismissNow()
+            } else {
+                controller.dismiss()
+            }
+        }
+        if let nativeRootController = self.view.window?.rootViewController, nativeRootController.presentedViewController != nil {
+            nativeRootController.dismiss(animated: false, completion: nil)
+        }
+    }
+
     public func openAnvaBotNewThread(botPeerId: EnginePeer.Id? = nil, sharedLink: URL? = nil, sharedPhotos: [UIImage] = []) {
         guard let rootTabController = self.rootTabController, let anvaThreadsController = self.anvaThreadsController else {
             return
         }
+        self.dismissPresentedOverlays()
         self.popToRoot(animated: false)
         if let index = rootTabController.controllers.firstIndex(where: { $0 === anvaThreadsController }) {
             rootTabController.selectedIndex = index

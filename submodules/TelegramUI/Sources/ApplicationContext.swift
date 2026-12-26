@@ -905,6 +905,7 @@ final class AuthorizedApplicationContext {
     }
     
     func openNotificationSettings() {
+        self.rootController.dismissPresentedOverlays()
         self.rootController.pushViewController(notificationsAndSoundsController(context: self.context, exceptionsList: nil))
     }
     
@@ -987,6 +988,8 @@ final class AuthorizedApplicationContext {
             return .complete()
         }
         #endif
+        self.rootController.dismissPresentedOverlays()
+
         if let storyId {
             let controllers = self.rootController.viewControllers.filter { !($0 is StoryContainerScreen) }
             self.rootController.setViewControllers(controllers, animated: false)
@@ -1139,6 +1142,9 @@ final class AuthorizedApplicationContext {
                 self.rootController.openAnvaBotNewThread()
                 return
             }
+            if external {
+                self.rootController.dismissPresentedOverlays()
+            }
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
             self.context.sharedContext.openExternalUrl(context: self.context, urlContext: external ? .external : .generic, url: url.absoluteString, forceExternal: false, presentationData: presentationData, navigationController: self.rootController, dismissInput: { [weak self] in
                 self?.rootController.view.endEditing(true)
@@ -1169,18 +1175,22 @@ final class AuthorizedApplicationContext {
     }
     
     func openRootSearch() {
+        self.rootController.dismissPresentedOverlays()
         self.rootController.openChatsController(activateSearch: true)
     }
     
     func openRootCompose() {
+        self.rootController.dismissPresentedOverlays()
         self.rootController.openRootCompose()
     }
     
     func openRootCamera() {
+        self.rootController.dismissPresentedOverlays()
         self.rootController.openRootCamera()
     }
     
     func openAppIcon() {
+        self.rootController.dismissPresentedOverlays()
         self.rootController.openAppIcon()
     }
     

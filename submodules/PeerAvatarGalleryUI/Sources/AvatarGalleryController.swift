@@ -715,6 +715,11 @@ public class AvatarGalleryController: ViewController, StandalonePresentableContr
         self._hiddenMedia.set(.single(nil))
         self.presentingViewController?.dismiss(animated: false, completion: nil)
     }
+
+    override public func dismiss(completion: (() -> Void)? = nil) {
+        self._hiddenMedia.set(.single(nil))
+        super.dismiss(completion: completion)
+    }
     
     private func dismiss(forceAway: Bool) {
         self.animatedIn.set(false)

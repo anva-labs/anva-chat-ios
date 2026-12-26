@@ -1501,6 +1501,13 @@ public class GalleryController: ViewController, StandalonePresentableController,
             chatController.updatePushedTransition(0.0, transition: .immediate)
         }
     }
+
+    override public func dismiss(completion: (() -> Void)? = nil) {
+        self.willDismiss()
+        self.actionInteraction?.updateCanReadHistory(true)
+        self._hiddenMedia.set(.single(nil))
+        super.dismiss(completion: completion)
+    }
     
     func dismiss(forceAway: Bool) {
         var animatedOutNode = true
