@@ -390,17 +390,20 @@ final class AnvaBotPickerScreen: ViewController, UITableViewDataSource, UITableV
         case let .newThread(_, onSelectBot):
             onSelectBot(peer, self)
         case .manage:
-            if let navigationController = self.navigationController as? NavigationController,
-               let profile = self.context.sharedContext.makePeerInfoController(
-                   context: self.context,
-                   updatedPresentationData: nil,
-                   peer: peer,
-                   mode: .generic,
-                   avatarInitiallyExpanded: false,
-                   fromChat: false,
-                   requestsContext: nil
-               ) {
-                navigationController.pushViewController(profile)
+            if let navigationController = self.navigationController as? NavigationController {
+                self.context.sharedContext.pushPeerInfoController(
+                    context: self.context,
+                    updatedPresentationData: nil,
+                    peer: peer,
+                    mode: .generic,
+                    avatarInitiallyExpanded: false,
+                    fromChat: false,
+                    requestsContext: nil,
+                    source: self,
+                    push: { [weak navigationController] profile in
+                        navigationController?.pushViewController(profile)
+                    }
+                )
             }
         }
     }
