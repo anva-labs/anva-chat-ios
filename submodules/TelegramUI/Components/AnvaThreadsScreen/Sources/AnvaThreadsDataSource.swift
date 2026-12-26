@@ -135,7 +135,11 @@ final class AnvaThreadsDataSource {
     func searchMessages(query: String, visibleThreads: Set<AnvaTrackedThread.Key>, pages: [EnginePeer.Id: MessageSearchPage]) -> Signal<[EnginePeer.Id: MessageSearchPage], NoError> {
         let engine = self.context.engine.messages
         let batchSize = 8
+        #if DEBUG
         let peerIds = Set(visibleThreads.map(\.peerId)).filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0) }
+        #else
+        let peerIds = Set(visibleThreads.map(\.peerId))
+        #endif
         let remaining = Array(peerIds.filter { pages[$0]?.hasMore != false })
         var results: Signal<[EnginePeer.Id: MessageSearchPage], NoError> = .single(pages)
         for offset in stride(from: 0, to: remaining.count, by: batchSize) {
@@ -201,6 +205,7 @@ final class AnvaThreadsDataSource {
         )
         |> mapToSignal { [weak self] threadState, discovery, presentationData -> Signal<AnvaThreadsSnapshot, NoError> in
             let strings = AnvaStrings(strings: presentationData.strings)
+            #if DEBUG
             let localKeys = threadState.items.compactMap { item -> AnvaTrackedThread.Key? in
                 guard item.lastLocalSendAt != nil, AnvaDevOnlyPeerFilter.isPeerAllowed(item.key.peerId) else {
                     return nil
@@ -208,6 +213,10 @@ final class AnvaThreadsDataSource {
                 return item.key
             }
             let discoveryPeerIds = discovery.peerIds.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0) }
+            #else
+            let localKeys = threadState.items.compactMap { $0.lastLocalSendAt != nil ? $0.key : nil }
+            let discoveryPeerIds = discovery.peerIds
+            #endif
             guard !localKeys.isEmpty || !discoveryPeerIds.isEmpty else {
                 return .single(AnvaThreadsSnapshot(items: [], totalUnreadCount: 0, isLoading: discovery.isLoading))
             }
@@ -255,9 +264,11 @@ final class AnvaThreadsDataSource {
 
                 for tracked in threadState.visibleThreads(syncedKeys: syncedKeys) {
                     let peerId = tracked.key.peerId
+                    #if DEBUG
                     guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
                         continue
                     }
+                    #endif
                     let botPeer = peersMap[peerId] ?? nil
                     if case let .user(user) = botPeer, let botInfo = user.botInfo,
                        !botInfo.shouldTrackAnvaHomeConversation(threadId: tracked.key.threadId) {

@@ -89,4 +89,14 @@ final class AnvaDevOnlyPeerFilterTests: XCTestCase {
         XCTAssertFalse(AnvaDevOnlyPeerFilter.isPeerAllowed(self.cloudGroup(123456789), allowedPeerId: allowed))
         XCTAssertFalse(AnvaDevOnlyPeerFilter.isPeerAllowed(self.cloudChannel(123456789), allowedPeerId: allowed))
     }
+
+    func testPeerId56BitUpperBound() {
+        let maxValid: Int64 = 0x00ff_ffff_ffff_ffff
+        XCTAssertEqual(
+            AnvaDevOnlyPeerFilter.parsePeerId(String(maxValid)),
+            self.cloudUser(maxValid)
+        )
+        XCTAssertNil(AnvaDevOnlyPeerFilter.parsePeerId(String(maxValid + 1)))
+        XCTAssertNil(AnvaDevOnlyPeerFilter.parsePeerId(String(Int64.max)))
+    }
 }

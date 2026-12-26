@@ -35,14 +35,15 @@ public enum AnvaDevOnlyPeerFilter {
         #endif
     }
 
-    /// Parses a strictly positive ASCII integer user/bot ID into a `CloudUser` peer ID.
+    /// Parses a strictly positive ASCII integer user/bot ID within `PeerId.Id`'s 56-bit range
+    /// into a `CloudUser` peer ID.
     public static func parsePeerId(_ rawValue: String) -> EnginePeer.Id? {
         #if DEBUG
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               trimmed.allSatisfy({ $0.isASCII && $0.isNumber }),
               let rawId = Int64(trimmed),
-              rawId > 0 else {
+              (1 ... Self.maxPeerIdValue).contains(rawId) else {
             return nil
         }
         return EnginePeer.Id(
@@ -94,6 +95,8 @@ public enum AnvaDevOnlyPeerFilter {
     }
 
     #if DEBUG
+    private static let maxPeerIdValue: Int64 = 0x00ff_ffff_ffff_ffff
+
     private static let cachedAllowedPeerId: EnginePeer.Id? = {
         let info = ProcessInfo.processInfo
         return Self.resolveAllowedPeerId(environment: info.environment, arguments: info.arguments)

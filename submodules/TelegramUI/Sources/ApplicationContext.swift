@@ -297,6 +297,18 @@ final class AuthorizedApplicationContext {
         let engine = context.engine
         self.notificationMessagesDisposable.set((context.account.stateManager.notificationMessages
         |> mapToSignal { messageList in
+            #if DEBUG
+            let messageList = messageList.filter { item in
+                guard let message = item.0.first else {
+                    return false
+                }
+                if !AnvaDevOnlyPeerFilter.isPeerAllowed(message.id.peerId) {
+                    Logger.shared.log("AnvaDevOnlyPeerFilter", "Suppressed in-app notification for peer \(message.id.peerId)")
+                    return false
+                }
+                return true
+            }
+            #endif
             return engine.data.get(EngineDataMap(
                 messageList.compactMap { item -> TelegramEngine.EngineData.Item.Messages.ChatListIndex? in
                     if let message = item.0.first {
@@ -325,12 +337,6 @@ final class AuthorizedApplicationContext {
             }
 
             if let strongSelf = self, let (messages, _, notify, threadData) = messageList.last, let firstMessage = messages.first {
-                #if DEBUG
-                if !AnvaDevOnlyPeerFilter.isPeerAllowed(firstMessage.id.peerId) {
-                    Logger.shared.log("AnvaDevOnlyPeerFilter", "Suppressed in-app notification for peer \(firstMessage.id.peerId)")
-                    return
-                }
-                #endif
                 if UIApplication.shared.applicationState == .active {
                     let botThreadId: Int64?
                     if let user = firstMessage.peers[firstMessage.id.peerId] as? TelegramUser,

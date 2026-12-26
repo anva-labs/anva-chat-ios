@@ -296,7 +296,11 @@ final class AnvaBotPickerScreen: ViewController, UITableViewDataSource, UITableV
                 guard let ids else {
                     return .single(.failed)
                 }
+                #if DEBUG
                 let allowedIds = ids.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0) }
+                #else
+                let allowedIds = ids
+                #endif
                 guard !allowedIds.isEmpty else {
                     return .single(.loaded([]))
                 }
@@ -324,8 +328,12 @@ final class AnvaBotPickerScreen: ViewController, UITableViewDataSource, UITableV
                 }
                 if case let .user(user) = peer,
                    user.botInfo != nil,
-                   AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id),
                    seen.insert(peer.id).inserted {
+                    #if DEBUG
+                    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id) else {
+                        continue
+                    }
+                    #endif
                     bots.append(peer)
                 }
             }

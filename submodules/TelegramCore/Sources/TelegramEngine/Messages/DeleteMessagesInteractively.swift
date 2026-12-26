@@ -10,13 +10,6 @@ private enum EphemeralDeleteMessageRequest {
 }
 
 func _internal_deleteMessagesInteractively(account: Account, messageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false) -> Signal<Void, NoError> {
-    #if DEBUG
-    let messageIds = messageIds.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0.peerId) }
-    guard !messageIds.isEmpty else {
-        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked deleteMessagesInteractively for disallowed peer")
-        return .complete()
-    }
-    #endif
     return account.postbox.transaction { transaction -> [EphemeralDeleteMessageRequest] in
         var ephemeralRequests: [EphemeralDeleteMessageRequest] = []
         for messageId in messageIds where messageId.namespace == Namespaces.Message.EphemeralLocal || messageId.namespace == Namespaces.Message.WelcomeMessageCloud {

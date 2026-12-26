@@ -945,12 +945,14 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
         Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked enqueueMessages(transaction:) for peer \(peerId)")
         return Array(repeating: nil, count: messages.count)
     }
-    let messages = messages.filter { _, message in
+    if let blockedSourcePeerId = messages.lazy.compactMap({ _, message -> PeerId? in
         if case let .forward(sourceId, _, _, _, _) = message, !AnvaDevOnlyPeerFilter.isPeerAllowed(sourceId.peerId) {
-            Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked forward from disallowed source peer \(sourceId.peerId)")
-            return false
+            return sourceId.peerId
         }
-        return true
+        return nil
+    }).first {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked enqueueMessages(transaction:) batch containing forward from disallowed source peer \(blockedSourcePeerId)")
+        return Array(repeating: nil, count: messages.count)
     }
     #endif
     /**
