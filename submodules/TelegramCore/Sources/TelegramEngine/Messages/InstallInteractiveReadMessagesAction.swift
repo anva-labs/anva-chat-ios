@@ -4,6 +4,11 @@ internal import TelegramApi
 import SwiftSignalKit
 
 func _internal_installInteractiveReadMessagesAction(postbox: Postbox, stateManager: AccountStateManager, peerId: PeerId, threadId: Int64?) -> Disposable {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        return EmptyDisposable
+    }
+    #endif
     return postbox.installStoreMessageAction(peerId: peerId, { messages, transaction in
         var consumeMessageIds: [MessageId] = []
         var readReactionOrPollVotesIds: [MessageId] = []

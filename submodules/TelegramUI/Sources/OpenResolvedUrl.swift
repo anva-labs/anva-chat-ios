@@ -81,6 +81,16 @@ func openResolvedUrlImpl(
     progress: Promise<Bool>?,
     completion: (() -> Void)?
 ) {
+    #if DEBUG
+    let originalOpenPeer = openPeer
+    let openPeer: (EnginePeer, ChatControllerInteractionNavigateToPeer) -> Void = { peer, navigation in
+        guard AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id) else {
+            Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked openPeer in openResolvedUrl for peer \(peer.id)")
+            return
+        }
+        originalOpenPeer(peer, navigation)
+    }
+    #endif
     let updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?
     if case let .chat(_, _, maybeUpdatedPresentationData) = urlContext {
         updatedPresentationData = maybeUpdatedPresentationData
@@ -382,6 +392,12 @@ func openResolvedUrlImpl(
         case let .channelMessage(peer, messageId, timecode):
             openPeer(EnginePeer(peer), .chat(textInputState: nil, subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: timecode, setupReply: false), peekData: nil))
         case let .replyThreadMessage(replyThreadMessage, messageId):
+            #if DEBUG
+            if !AnvaDevOnlyPeerFilter.isPeerAllowed(replyThreadMessage.peerId) {
+                Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked replyThreadMessage in openResolvedUrl for peer \(replyThreadMessage.peerId)")
+                return
+            }
+            #endif
             if replyThreadMessage.isMonoforumPost {
                 // A monoforum sublist is keyed by a packed `PeerId`, so it has no root message id: `effectiveMessageId`
                 // would clamp the thread id into `Int32` and `openMessageReplies` would then rediscover a thread from a
@@ -399,6 +415,12 @@ func openResolvedUrlImpl(
                 }, messageId: effectiveMessageId, isChannelPost: replyThreadMessage.isChannelPost, atMessage: messageId, displayModalProgress: true, progress: progress, resolvedThread: replyThreadMessage.isForumPost ? nil : replyThreadMessage).startStandalone()
             }
         case let .replyThread(messageId):
+            #if DEBUG
+            if !AnvaDevOnlyPeerFilter.isPeerAllowed(messageId.peerId) {
+                Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked replyThread in openResolvedUrl for peer \(messageId.peerId)")
+                return
+            }
+            #endif
             if let navigationController = navigationController {
                 let progressDisposable = progress.flatMap(startInlineLinkProgress)
                 let _ = (context.sharedContext.navigateToForumThread(context: context, peerId: messageId.peerId, threadId: Int64(messageId.id), messageId: nil, navigationController: navigationController, activateInput: nil, scrollToEndIfExists: false, keepStack: .always, animated: true)

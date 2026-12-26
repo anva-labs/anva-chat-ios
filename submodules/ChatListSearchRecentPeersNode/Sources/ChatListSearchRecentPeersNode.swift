@@ -249,7 +249,12 @@ public final class ChatListSearchRecentPeersNode: ASDisplayNode {
             case let .peers(peers):
                 return combineLatest(queue: .mainQueue(),
                     peers.filter {
-                        !$0.isDeleted && (peerFilter?(EnginePeer($0)) ?? true)
+                        #if DEBUG
+                        guard AnvaDevOnlyPeerFilter.isPeerAllowed($0.id) else {
+                            return false
+                        }
+                        #endif
+                        return !$0.isDeleted && (peerFilter?(EnginePeer($0)) ?? true)
                     }.map {
                         stateManager.postbox.peerView(id: $0.id)
                     }

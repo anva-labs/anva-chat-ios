@@ -36,6 +36,12 @@ func _internal_sendBotGame(account: Account, botPeerId: PeerId, game: String, to
 }
 
 func _internal_forwardGameWithScore(account: Account, messageId: MessageId, to peerId: PeerId, threadId: Int64?, as sendAsPeerId: PeerId?) -> Signal<Void, NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId), AnvaDevOnlyPeerFilter.isPeerAllowed(messageId.peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked forwardGameWithScore from \(messageId.peerId) to \(peerId)")
+        return .complete()
+    }
+    #endif
     return account.postbox.transaction { transaction -> Signal<Void, NoError> in
         if let _ = transaction.getMessage(messageId), let fromPeer = transaction.getPeer(messageId.peerId), let fromInputPeer = apiInputPeer(fromPeer), let toPeer = transaction.getPeer(peerId), let toInputPeer = apiInputPeer(toPeer) {
             var flags: Int32 = 1 << 8

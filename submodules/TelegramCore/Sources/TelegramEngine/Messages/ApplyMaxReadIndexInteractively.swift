@@ -30,6 +30,11 @@ func _internal_applyMaxReadIndexInteractively(postbox: Postbox, stateManager: Ac
 /// Reports whether a read was applied, so a caller that has to answer the user - a Siri
 /// intent - can say it did nothing rather than claim success.
 func _internal_applyMaxReadMessageIdInteractively(postbox: Postbox, stateManager: AccountStateManager, messageId: MessageId) -> Signal<Bool, NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(messageId.peerId) else {
+        return .single(false)
+    }
+    #endif
     return postbox.transaction { transaction -> Bool in
         guard messageId.peerId.namespace != Namespaces.Peer.SecretChat else {
             return false
@@ -45,6 +50,11 @@ func _internal_applyMaxReadMessageIdInteractively(postbox: Postbox, stateManager
 }
 
 func _internal_applyMaxReadIndexInteractively(transaction: Transaction, stateManager: AccountStateManager, index: MessageIndex) {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(index.id.peerId) else {
+        return
+    }
+    #endif
     // A channel the account is not a member of has no read state on the server
     // (NonMemberChannelReadState.swift): nothing moves locally and no push is queued.
     guard peerKeepsReadState(transaction.getPeer(index.id.peerId)) else {
@@ -179,6 +189,11 @@ func _internal_togglePeerUnreadMarkInteractively(postbox: Postbox, network: Netw
 }
 
 func _internal_toggleForumThreadUnreadMarkInteractively(transaction: Transaction, network: Network, viewTracker: AccountViewTracker, peerId: PeerId, threadId: Int64, setToValue: Bool?) {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        return
+    }
+    #endif
     guard let peer = transaction.getPeer(peerId) else {
         return
     }
@@ -231,6 +246,11 @@ func _internal_toggleForumThreadUnreadMarkInteractively(transaction: Transaction
 }
 
 func _internal_markForumThreadAsReadInteractively(transaction: Transaction, network: Network, viewTracker: AccountViewTracker, peerId: PeerId, threadId: Int64) {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        return
+    }
+    #endif
     guard let peer = transaction.getPeer(peerId) else {
         return
     }
@@ -266,6 +286,11 @@ func _internal_markForumThreadAsReadInteractively(transaction: Transaction, netw
 }
 
 func _internal_togglePeerUnreadMarkInteractively(transaction: Transaction, network: Network, viewTracker: AccountViewTracker, peerId: PeerId, setToValue: Bool? = nil) {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        return
+    }
+    #endif
     guard let peer = transaction.getPeer(peerId) else {
         return
     }
@@ -397,6 +422,11 @@ public func clearPeerUnseenReactionsAndPollVotesInteractively(account: Account, 
 
 func _internal_markAllChatsAsReadInteractively(transaction: Transaction, network: Network, viewTracker: AccountViewTracker, groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate?) {
     for peerId in transaction.getUnreadChatListPeerIds(groupId: groupId, filterPredicate: filterPredicate, additionalFilter: nil, stopOnFirstMatch: false) {
+        #if DEBUG
+        guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+            continue
+        }
+        #endif
         _internal_togglePeerUnreadMarkInteractively(transaction: transaction, network: network, viewTracker: viewTracker, peerId: peerId, setToValue: false)
     }
 }

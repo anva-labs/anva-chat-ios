@@ -759,6 +759,12 @@ private func opportunisticallyTransformOutgoingMedia(network: Network, postbox: 
 }
 
 public func enqueueMessages(account: Account, peerId: PeerId, messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked enqueueMessages for peer \(peerId)")
+        return .single(Array(repeating: nil, count: messages.count))
+    }
+    #endif
     let signal: Signal<[(Bool, EnqueueMessage)], NoError>
     if let transformOutgoingMessageMedia = account.transformOutgoingMessageMedia {
         signal = opportunisticallyTransformOutgoingMedia(network: account.network, postbox: account.postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messages: messages, userInteractive: true)
@@ -830,6 +836,12 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
 }
 
 public func enqueueWelcomeMessages(account: Account, peerId: PeerId, messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked enqueueWelcomeMessages for peer \(peerId)")
+        return .single(Array(repeating: nil, count: messages.count))
+    }
+    #endif
     let signal: Signal<[(Bool, EnqueueMessage)], NoError>
     if let transformOutgoingMessageMedia = account.transformOutgoingMessageMedia {
         signal = opportunisticallyTransformOutgoingMedia(network: account.network, postbox: account.postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messages: messages, userInteractive: true)
@@ -860,9 +872,18 @@ public func enqueueWelcomeMessages(account: Account, peerId: PeerId, messages: [
 }
 
 public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<Void, NoError> {
+    #if DEBUG
+    let allowedMessageIds = messageIds.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0.peerId) }
+    guard !allowedMessageIds.isEmpty else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked resendMessages for \(messageIds.count) disallowed message(s)")
+        return .complete()
+    }
+    #else
+    let allowedMessageIds = messageIds
+    #endif
     return account.postbox.transaction { transaction -> Void in
         var removeMessageIds: [MessageId] = []
-        for (peerId, ids) in messagesIdsGroupedByPeerId(messageIds) {
+        for (peerId, ids) in messagesIdsGroupedByPeerId(allowedMessageIds) {
             var sendPaidMessageStars: StarsAmount?
             let peer = transaction.getPeer(peerId)
             if let user = peer as? TelegramUser, user.flags.contains(.requireStars) {
@@ -919,6 +940,21 @@ public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<
 }
 
 func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId, messages: [(Bool, EnqueueMessage)], disableAutoremove: Bool = false, transformGroupingKeysWithPeerId: Bool = false) -> [MessageId?] {
+    #if DEBUG
+    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerId) else {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked enqueueMessages(transaction:) for peer \(peerId)")
+        return Array(repeating: nil, count: messages.count)
+    }
+    if let blockedSourcePeerId = messages.lazy.compactMap({ _, message -> PeerId? in
+        if case let .forward(sourceId, _, _, _, _) = message, !AnvaDevOnlyPeerFilter.isPeerAllowed(sourceId.peerId) {
+            return sourceId.peerId
+        }
+        return nil
+    }).first {
+        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked enqueueMessages(transaction:) batch containing forward from disallowed source peer \(blockedSourcePeerId)")
+        return Array(repeating: nil, count: messages.count)
+    }
+    #endif
     /**
      * If it is a support account, mark messages as read here as they are
      * not marked as read when chat is opened.

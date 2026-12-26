@@ -2256,10 +2256,25 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                 self.storiesReady.set(.single(true))
             } else {
                 self.storySubscriptionsDisposable = (self.context.engine.messages.storySubscriptions(isHidden: self.location == .chatList(groupId: .archive))
-                |> deliverOnMainQueue).startStrict(next: { [weak self] rawStorySubscriptions in
+                |> deliverOnMainQueue).startStrict(next: { [weak self] incomingStorySubscriptions in
                     guard let self else {
                         return
                     }
+                    #if DEBUG
+                    let rawStorySubscriptions: EngineStorySubscriptions
+                    if AnvaDevOnlyPeerFilter.isActive {
+                        let accountPeerId = self.context.account.peerId
+                        rawStorySubscriptions = EngineStorySubscriptions(
+                            accountItem: AnvaDevOnlyPeerFilter.isPeerAllowed(accountPeerId) ? incomingStorySubscriptions.accountItem : nil,
+                            items: incomingStorySubscriptions.items.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0.peer.id) },
+                            hasMoreToken: nil
+                        )
+                    } else {
+                        rawStorySubscriptions = incomingStorySubscriptions
+                    }
+                    #else
+                    let rawStorySubscriptions = incomingStorySubscriptions
+                    #endif
                     
                     self.rawStorySubscriptions = rawStorySubscriptions
                     var items: [EngineStorySubscriptions.Item] = []

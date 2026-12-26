@@ -2259,6 +2259,28 @@ public final class ChatListNode: ListViewImpl {
             }
             var isEmpty = true
             var entries = rawEntries.filter { entry in
+                #if DEBUG
+                if AnvaDevOnlyPeerFilter.isActive {
+                    switch entry {
+                    case let .PeerEntry(peerEntry):
+                        guard AnvaDevOnlyPeerFilter.isPeerAllowed(peerEntry.peer.peerId) else {
+                            return false
+                        }
+                    case let .ContactEntry(contactEntry):
+                        guard AnvaDevOnlyPeerFilter.isPeerAllowed(contactEntry.peer.id) else {
+                            return false
+                        }
+                    case let .TopPeer(_, peer):
+                        guard AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id) else {
+                            return false
+                        }
+                    case .GroupReferenceEntry, .ArchiveIntro, .SectionHeader:
+                        return false
+                    case .HeaderEntry, .HoleEntry, .EmptyIntro, .AdditionalCategory:
+                        break
+                    }
+                }
+                #endif
                 switch entry {
                 case let .PeerEntry(peerEntry):
                     let peer = peerEntry.peer

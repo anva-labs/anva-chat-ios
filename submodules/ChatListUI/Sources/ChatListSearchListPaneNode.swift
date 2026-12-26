@@ -3944,6 +3944,28 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 let previousAdsHidden = previousAdsHidden.swap(strongSelf.adsHidden)
 
                 var entriesAndFlags = foundItems?.0
+                #if DEBUG
+                if AnvaDevOnlyPeerFilter.isActive, let entries = entriesAndFlags {
+                    entriesAndFlags = entries.filter { entry in
+                        switch entry {
+                        case let .topic(peer, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id)
+                        case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id)
+                        case .adPeer, .addContact:
+                            return false
+                        case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id)
+                        case let .globalPeer(foundPeer, _, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(foundPeer.peer.id)
+                        case let .message(message, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
+                            return AnvaDevOnlyPeerFilter.isPeerAllowed(message.id.peerId)
+                        case .messagePlaceholder, .emptyMessagesFooter:
+                            return true
+                        }
+                    }
+                }
+                #endif
 
                 let isSearching = foundItems?.1 ?? false
                 let currentQuery = foundItems?.2
@@ -4121,6 +4143,11 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             |> map { value -> Bool in
                 switch value {
                 case let .peers(peers):
+                    #if DEBUG
+                    if AnvaDevOnlyPeerFilter.isActive {
+                        return peers.contains { AnvaDevOnlyPeerFilter.isPeerAllowed($0.id) }
+                    }
+                    #endif
                     return !peers.isEmpty
                 case .disabled:
                     return false
@@ -4566,6 +4593,30 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             }
         }
 
+        #if DEBUG
+        if AnvaDevOnlyPeerFilter.isActive {
+            recentItems = recentItems |> map { items in
+                let filteredEntries = items.entries.filter { entry in
+                    switch entry {
+                    case .topPeers:
+                        return true
+                    case let .peer(_, peer, _, _, _, _, _, _, _, _, _):
+                        return AnvaDevOnlyPeerFilter.isPeerAllowed(peer.peer.peerId)
+                    case .footer:
+                        return false
+                    }
+                }
+                let filteredOrder = items.recommendedChannelOrder.filter { AnvaDevOnlyPeerFilter.isPeerAllowed($0) }
+                return RecentItems(
+                    entries: filteredEntries,
+                    isChannelsTabExpanded: items.isChannelsTabExpanded,
+                    recommendedChannelOrder: filteredOrder,
+                    isEmpty: filteredEntries.isEmpty
+                )
+            }
+        }
+        #endif
+
         if case .chats = key, !peersFilter.contains(.excludeRecent) {
             self.updatedRecentPeersDisposable.set(context.engine.peers.managedUpdatedRecentPeers().startStrict())
         }
@@ -4597,6 +4648,12 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     guard let self else {
                         return
                     }
+                    #if DEBUG
+                    guard AnvaDevOnlyPeerFilter.isPeerAllowed(peer.id) else {
+                        Logger.shared.log("AnvaDevOnlyPeerFilter", "Blocked recent peer selection for peer \(peer.id)")
+                        return
+                    }
+                    #endif
 
                     if case .channels = key {
                         if let navigationController = self.navigationController {
