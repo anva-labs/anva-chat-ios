@@ -71,20 +71,15 @@ public final class TextSelectionTheme {
     }
 }
 
-private enum Knob {
-    case left
-    case right
-}
-
 public final class TextSelectionGestureRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private var longTapTimer: Timer?
-    private var movingKnob: (Knob, CGPoint, CGPoint)?
+    private var movingKnob: (SelectionDrag, CGPoint, CGPoint)?
     private var currentLocation: CGPoint?
     
     public var canBeginSelection: ((CGPoint) -> Bool)?
     public var beginSelection: ((CGPoint) -> Void)?
-    fileprivate var knobAtPoint: ((CGPoint) -> (Knob, CGPoint)?)?
-    fileprivate var moveKnob: ((Knob, CGPoint) -> Void)?
+    fileprivate var knobAtPoint: ((CGPoint) -> (SelectionDrag, CGPoint)?)?
+    fileprivate var moveKnob: ((SelectionDrag, CGPoint) -> Void)?
     public var finishedMovingKnob: (() -> Void)?
     public var clearSelection: (() -> Void)?
     public private(set) var didRecognizeTap: Bool = false
@@ -113,8 +108,8 @@ public final class TextSelectionGestureRecognizer: UIGestureRecognizer, UIGestur
         self.currentLocation = currentLocation
         
         if let currentLocation = currentLocation {
-            if let (knob, knobPosition) = self.knobAtPoint?(currentLocation) {
-                self.movingKnob = (knob, knobPosition, currentLocation)
+            if let (drag, knobPosition) = self.knobAtPoint?(currentLocation) {
+                self.movingKnob = (drag, knobPosition, currentLocation)
                 cancelScrollViewGestures(view: self.view?.superview)
                 self.state = .began
             } else if self.canBeginSelection?(currentLocation) ?? true {
@@ -148,8 +143,8 @@ public final class TextSelectionGestureRecognizer: UIGestureRecognizer, UIGestur
         let currentLocation = touches.first?.location(in: self.view)
         self.currentLocation = currentLocation
         
-        if let (knob, initialKnobPosition, initialGesturePosition) = self.movingKnob, let currentLocation = currentLocation {
-            self.moveKnob?(knob, CGPoint(x: initialKnobPosition.x + currentLocation.x - initialGesturePosition.x, y: initialKnobPosition.y + currentLocation.y - initialGesturePosition.y))
+        if let (drag, initialKnobPosition, initialGesturePosition) = self.movingKnob, let currentLocation = currentLocation {
+            self.moveKnob?(drag, CGPoint(x: initialKnobPosition.x + currentLocation.x - initialGesturePosition.x, y: initialKnobPosition.y + currentLocation.y - initialGesturePosition.y))
         }
     }
     
@@ -274,7 +269,7 @@ public final class TextSelectionNode: ASDisplayNode {
     private let leftKnob: ASImageNode
     private let rightKnob: ASImageNode
     
-    private var currentRange: (Int, Int)?
+    private var currentRange: NSRange?
     private var currentRects: [CGRect]?
     
     public let highlightAreaNode: ASDisplayNode
@@ -357,27 +352,20 @@ public final class TextSelectionNode: ASDisplayNode {
        
         let recognizer = TextSelectionGestureRecognizer(target: nil, action: nil)
         recognizer.knobAtPoint = { [weak self] point in
-            return self?.knobAtPoint(point)
+            guard let self, let range = self.currentRange, let (knob, position) = self.knobAtPoint(point) else {
+                return nil
+            }
+            return (SelectionDrag(range: range, knob: knob), position)
         }
-        recognizer.moveKnob = { [weak self] knob, point in
+        recognizer.moveKnob = { [weak self] drag, point in
             guard let strongSelf = self, let currentRange = strongSelf.currentRange else {
                 return
             }
-            
+
             let mappedPoint = strongSelf.view.convert(point, to: strongSelf.textNodeOrView.view)
             if let stringIndex = strongSelf.textNodeOrView.attributesAtPoint(mappedPoint, orNearest: true)?.0 {
-                var updatedLeft = currentRange.0
-                var updatedRight = currentRange.1
-                switch knob {
-                case .left:
-                    updatedLeft = stringIndex
-                case .right:
-                    updatedRight = stringIndex
-                }
-                // A handle dropped onto the other would leave an empty selection: no highlight and no handles to grab.
-                if updatedLeft != updatedRight, strongSelf.currentRange?.0 != updatedLeft || strongSelf.currentRange?.1 != updatedRight {
-                    strongSelf.currentRange = (updatedLeft, updatedRight)
-                    let updatedRange = NSRange(location: min(updatedLeft, updatedRight), length: max(updatedLeft, updatedRight) - min(updatedLeft, updatedRight))
+                if let updatedRange = drag.range(at: stringIndex), updatedRange != currentRange {
+                    strongSelf.currentRange = updatedRange
                     strongSelf.updateSelection(range: updatedRange, animateIn: false)
                 }
                 
@@ -430,7 +418,7 @@ public final class TextSelectionNode: ASDisplayNode {
         }
 
         self.dismissSelection()
-        self.currentRange = (range.lowerBound, range.upperBound)
+        self.currentRange = range
         self.updateSelection(range: range, animateIn: true)
         self.recognizer?.isSelecting = true
         self.updateIsActive(true)
@@ -456,11 +444,7 @@ public final class TextSelectionNode: ASDisplayNode {
 
     public func updateLayout() {
         if let currentRange = self.currentRange {
-            let updatedMin = currentRange.0
-            let updatedMax = currentRange.1
-            let updatedRange = NSRange(location: min(updatedMin, updatedMax), length: max(updatedMin, updatedMax) - min(updatedMin, updatedMax))
-            
-            self.updateSelection(range: updatedRange, animateIn: false)
+            self.updateSelection(range: currentRange, animateIn: false)
         }
     }
     
@@ -491,17 +475,16 @@ public final class TextSelectionNode: ASDisplayNode {
             resultRange = NSRange(location: stringIndex, length: 1)
         }
         
-        self.currentRange = resultRange.flatMap {
-            ($0.lowerBound, $0.upperBound)
-        }
+        self.currentRange = resultRange
         self.updateSelection(range: resultRange, animateIn: true)
         self.updateIsActive(true)
     }
     
     public func pretendExtendSelection(to index: Int) {
-        guard let endRangeRect = self.textNodeOrView.textRangeRects(in: NSRange(location: index, length: 1))?.rects.first else {
+        guard let range = self.currentRange, let endRangeRect = self.textNodeOrView.textRangeRects(in: NSRange(location: index, length: 1))?.rects.first else {
             return
         }
+        let drag = SelectionDrag(range: range, knob: .right)
         let startPoint = self.rightKnob.frame.center
         let endPoint = endRangeRect.center
         let displayLinkAnimator = DisplayLinkAnimator(duration: 0.3, from: 0.0, to: 1.0, update: { [weak self] progress in
@@ -509,7 +492,7 @@ public final class TextSelectionNode: ASDisplayNode {
                 return
             }
             let point = CGPoint(x: (1.0 - progress) * startPoint.x + progress * endPoint.x, y: (1.0 - progress) * startPoint.y + progress * endPoint.y)
-            strongSelf.recognizer?.moveKnob?(.right, point)
+            strongSelf.recognizer?.moveKnob?(drag, point)
         }, completion: {
         })
         self.displayLinkAnimator = displayLinkAnimator
@@ -521,7 +504,7 @@ public final class TextSelectionNode: ASDisplayNode {
         }
         let range = self.convertSelectionFromOriginalText(attributedString: attributedString, range: range)
         
-        self.currentRange = (range.lowerBound, range.upperBound)
+        self.currentRange = range
         self.updateSelection(range: range, animateIn: true)
         self.updateIsActive(true)
         
@@ -634,10 +617,9 @@ public final class TextSelectionNode: ASDisplayNode {
     }
     
     public func getSelection() -> NSRange? {
-        guard let currentRange = self.currentRange, let attributedString = self.textNodeOrView.currentText else {
+        guard let range = self.currentRange, let attributedString = self.textNodeOrView.currentText else {
             return nil
         }
-        let range = NSRange(location: min(currentRange.0, currentRange.1), length: max(currentRange.0, currentRange.1) - min(currentRange.0, currentRange.1))
         return self.convertSelectionToOriginalText(attributedString: attributedString, range: range)
     }
     
@@ -768,7 +750,7 @@ public final class TextSelectionNode: ASDisplayNode {
         }
     }
     
-    private func knobAtPoint(_ point: CGPoint) -> (Knob, CGPoint)? {
+    private func knobAtPoint(_ point: CGPoint) -> (SelectionDrag.Knob, CGPoint)? {
         if !self.leftKnob.alpha.isZero, self.leftKnob.frame.insetBy(dx: -4.0, dy: -8.0).contains(point) {
             return (.left, self.leftKnob.frame.offsetBy(dx: 0.0, dy: self.leftKnob.frame.width / 2.0).center)
         }
@@ -799,10 +781,9 @@ public final class TextSelectionNode: ASDisplayNode {
     }
     
     private func displayMenu() {
-        guard let currentRects = self.currentRects, !currentRects.isEmpty, let currentRange = self.currentRange, let attributedString = self.textNodeOrView.currentText else {
+        guard let currentRects = self.currentRects, !currentRects.isEmpty, let range = self.currentRange, let attributedString = self.textNodeOrView.currentText else {
             return
         }
-        let range = NSRange(location: min(currentRange.0, currentRange.1), length: max(currentRange.0, currentRange.1) - min(currentRange.0, currentRange.1))
         var completeRect = currentRects[0]
         for i in 0 ..< currentRects.count {
             completeRect = completeRect.union(currentRects[i])

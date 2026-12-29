@@ -323,10 +323,22 @@ open class ChatMessageBubbleContentNode: ASDisplayNode {
         return ChatMessageBubbleContentTapAction(content: .none)
     }
 
+    /// Inline selection only. Its handles can extend beyond the clipped text container.
+    open var inlineSelectionNode: ASDisplayNode? {
+        return nil
+    }
+
+    public final func selectionHandle(at point: CGPoint) -> UIView? {
+        guard let selection = self.inlineSelectionNode else {
+            return nil
+        }
+        return selection.hitTest(self.view.convert(point, to: selection.view), with: nil)
+    }
+
     /// Whether a horizontal drag starting at `point` (in the content node) is the content's own, so the bubble's swipe to
     /// reply leaves it alone. Asked when the swipe's touch begins.
     open func claimsHorizontalDrag(at point: CGPoint) -> Bool {
-        return false
+        return self.selectionHandle(at: point) != nil
     }
 
     /// Whether `point` (in the content node) is on a spoiler its text still conceals, whose tap the text's own recognizer

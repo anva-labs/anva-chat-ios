@@ -1028,6 +1028,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             guard let strongSelf = self else {
                 return .none
             }
+            // A long press here would select the word under the handle mid-drag.
+            if strongSelf.selectionHandle(at: strongSelf.mainContainerNode.view.convert(location, to: strongSelf.view)) != nil {
+                return .none
+            }
             strongSelf.updateMainContainerActivationTarget(mosaicNode: nil)
             if !strongSelf.pressFrame().contains(location) {
                 return .none
@@ -6745,6 +6749,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
     }
     
+    private func selectionHandle(at point: CGPoint) -> UIView? {
+        for node in self.contentNodes where node.inlineSelectionNode != nil {
+            if let handle = node.selectionHandle(at: self.view.convert(point, to: node.view)) {
+                return handle
+            }
+        }
+        return nil
+    }
+
     private func textSelectionContentNode(at point: CGPoint) -> ChatMessageBubbleContentNode? {
         if let subject = self.item?.associatedData.subject, case .messageOptions = subject {
             return nil
@@ -7579,6 +7592,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 return result
             }
             return nil
+        }
+
+        // Exposed handles can overlap the author name or the buttons below the text.
+        if self.selectionNode == nil, let handle = self.selectionHandle(at: point) {
+            return handle
         }
 
         if let threadInfoNode = self.threadInfoNode, let result = threadInfoNode.hitTest(self.view.convert(point, to: threadInfoNode.view), with: event) {

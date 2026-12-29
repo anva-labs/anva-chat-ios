@@ -2414,7 +2414,14 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
         }
     }
 
+    override public var inlineSelectionNode: ASDisplayNode? {
+        return self.textSelectionNode?.messageAction == nil ? nil : self.textSelectionNode
+    }
+
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let handle = self.selectionHandle(at: point) {
+            return handle
+        }
         if let statusNode = self.statusNode, statusNode.supernode != nil, let result = statusNode.hitTest(self.view.convert(point, to: statusNode.view), with: event) {
             return result
         }
