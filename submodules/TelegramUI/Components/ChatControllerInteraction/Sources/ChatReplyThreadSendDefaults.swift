@@ -24,7 +24,8 @@ public func chatReplyThreadSendDefaults(replyThreadMessage: ChatReplyThreadMessa
         return ChatReplyThreadSendDefaults(threadId: replyThreadMessage.threadId, replyToMessageId: nil)
     }
     return ChatReplyThreadSendDefaults(
-        threadId: replyThreadMessage.peerId == accountPeerId ? replyThreadMessage.threadId : nil,
+        // The topic root may be absent from the local message cache.
+        threadId: (replyThreadMessage.isForumPost || replyThreadMessage.peerId == accountPeerId) ? replyThreadMessage.threadId : nil,
         replyToMessageId: replyThreadMessage.effectiveMessageId
     )
 }

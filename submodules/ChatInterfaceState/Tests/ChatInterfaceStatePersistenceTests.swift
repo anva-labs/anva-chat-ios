@@ -5,6 +5,18 @@ import TelegramCore
 /// A chat's compose state is written by `ChatInterfaceState.update(engine:peerId:threadId:_:)`
 /// with `EngineEncoder` and read back by `ChatInterfaceState.parse(_:)` when the chat reopens.
 final class ChatInterfaceStatePersistenceTests: XCTestCase {
+    func testRestoringDraftDropsOnlyInvalidReplies() {
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        for id: Int32 in [0, -1, 42] {
+            let messageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
+            let reply = EngineMessageReplySubject(messageId: messageId, quote: nil, innerSubject: nil)
+            let draft = SynchronizeableChatInputState(replySubject: reply, text: "caption", entities: [], timestamp: 1, textSelection: nil, messageEffectId: nil, suggestedPost: nil)
+            let state = ChatInterfaceState().withUpdatedSynchronizeableInputState(draft)
+            XCTAssertEqual(state.replyMessageSubject?.messageId, id == 42 ? messageId : nil)
+            XCTAssertEqual(state.composeInputState.inputText.string, "caption")
+        }
+    }
+
     private func reopened(_ data: Data?) -> ChatInterfaceState {
         return ChatInterfaceState.parse(OpaqueChatInterfaceState(
             opaqueData: data,

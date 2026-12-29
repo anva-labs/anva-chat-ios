@@ -593,6 +593,9 @@ public final class ChatInterfaceState: Codable, Equatable {
             inputState = ChatTextInputState(inputText: chatInputStateStringWithAppliedEntities("", entities: []))
         }
         var result = self.withUpdatedComposeInputState(inputState).withUpdatedReplyMessageSubject((state?.replySubject).flatMap {
+            guard $0.messageId.id > 0 else {
+                return nil
+            }
             return ReplyMessageSubject(
                 messageId: $0.messageId,
                 quote: $0.quote,
