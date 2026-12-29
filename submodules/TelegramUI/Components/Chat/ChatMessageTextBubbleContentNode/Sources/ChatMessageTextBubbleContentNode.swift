@@ -1312,16 +1312,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
     }
     
-    override public func claimsHorizontalDrag(at point: CGPoint) -> Bool {
-        return self.selectionHandle(at: point) != nil
-    }
-
-    private func selectionHandle(at point: CGPoint) -> UIView? {
-        guard let selection = self.textSelectionNode, selection.messageAction != nil else {
-            return nil
-        }
-        // The first and last handle can extend beyond the text container.
-        return selection.hitTest(self.view.convert(point, to: selection.view), with: nil)
+    override public var inlineSelectionNode: ASDisplayNode? {
+        return self.textSelectionNode?.messageAction == nil ? nil : self.textSelectionNode
     }
 
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
