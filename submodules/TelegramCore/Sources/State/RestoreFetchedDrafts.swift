@@ -21,6 +21,10 @@ func _internal_synchronizeableChatInputState(accountPeerId: PeerId, peerId: Peer
             switch replyToMsgHeader {
             case let .inputReplyToMessage(inputReplyToMessageData):
                 let (replyToMsgId, topMsgId, replyToPeerId, quoteText, quoteEntities, quoteOffset, monoforumPeerId, todoItemId, pollOption, quoteRich) = (inputReplyToMessageData.replyToMsgId, inputReplyToMessageData.topMsgId, inputReplyToMessageData.replyToPeerId, inputReplyToMessageData.quoteText, inputReplyToMessageData.quoteEntities, inputReplyToMessageData.quoteOffset, inputReplyToMessageData.monoforumPeerId, inputReplyToMessageData.todoItemId, inputReplyToMessageData.pollOption, inputReplyToMessageData.quoteRich)
+                // A topic-only draft can carry topMsgId with no actual reply.
+                guard replyToMsgId > 0 else {
+                    break
+                }
                 let _ = topMsgId
                 let _ = monoforumPeerId
 

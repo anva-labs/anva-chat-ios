@@ -36,11 +36,17 @@ final class ChatReplyThreadSendDefaultsTests: XCTestCase {
         XCTAssertEqual(defaults, ChatReplyThreadSendDefaults(threadId: dmUserId.toInt64(), replyToMessageId: nil))
     }
 
-    // A forum topic is unchanged: its messages reply to the topic's root message, which places them in the topic.
+    func testBotForumTopicNamesItsThreadAndRepliesToItsRoot() {
+        let botId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4000))
+        let thread = makeThread(peerId: botId, threadId: 51, isForumPost: true, isMonoforumPost: false)
+        let defaults = chatReplyThreadSendDefaults(replyThreadMessage: thread, isMonoforum: false, accountPeerId: accountPeerId)
+        XCTAssertEqual(defaults, ChatReplyThreadSendDefaults(threadId: 51, replyToMessageId: EngineMessage.Id(peerId: botId, namespace: Namespaces.Message.Cloud, id: 51)))
+    }
+
     func testForumTopicRepliesToItsRootMessage() {
         let thread = makeThread(peerId: forumId, threadId: 42, isForumPost: true, isMonoforumPost: false)
         let defaults = chatReplyThreadSendDefaults(replyThreadMessage: thread, isMonoforum: false, accountPeerId: accountPeerId)
-        XCTAssertEqual(defaults, ChatReplyThreadSendDefaults(threadId: nil, replyToMessageId: EngineMessage.Id(peerId: forumId, namespace: Namespaces.Message.Cloud, id: 42)))
+        XCTAssertEqual(defaults, ChatReplyThreadSendDefaults(threadId: 42, replyToMessageId: EngineMessage.Id(peerId: forumId, namespace: Namespaces.Message.Cloud, id: 42)))
     }
 
     // A channel post's comments are unchanged: they reply to the discussion message.

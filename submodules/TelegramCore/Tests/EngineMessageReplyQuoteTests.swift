@@ -43,6 +43,17 @@ final class EngineMessageReplyQuoteTests: XCTestCase {
         XCTAssertEqual(RichText(apiText: text.apiRichText()), text)
     }
 
+    func testTopicDraftWithoutValidReplyKeepsText() throws {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        for id: Int32 in [0, -1] {
+            let replyTo = Api.InputReplyTo.inputReplyToMessage(.init(flags: 1, replyToMsgId: id, topMsgId: 42, replyToPeerId: nil, quoteText: nil, quoteEntities: nil, quoteOffset: nil, monoforumPeerId: nil, todoItemId: nil, pollOption: nil, quoteRich: nil))
+            let draft = Api.DraftMessage.draftMessage(.init(flags: 1 << 4, replyTo: replyTo, message: "caption", entities: nil, media: nil, date: 1, effect: nil, suggestedPost: nil, richMessage: nil, aiStyle: nil))
+            let state = try XCTUnwrap(_internal_synchronizeableChatInputState(accountPeerId: peerId, peerId: peerId, apiDraft: draft))
+            XCTAssertNil(state.replySubject)
+            XCTAssertEqual(state.content, .textEntities(text: "caption", entities: []))
+        }
+    }
+
     func testRichOnlyDraftRestoresQuote() throws {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let richText: [RichText] = [.bold(.plain("draft quote")), .formula(latex: "x^2")]
