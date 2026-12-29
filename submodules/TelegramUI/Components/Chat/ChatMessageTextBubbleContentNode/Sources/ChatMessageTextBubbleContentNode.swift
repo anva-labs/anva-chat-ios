@@ -1312,7 +1312,22 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
     }
     
+    override public func claimsHorizontalDrag(at point: CGPoint) -> Bool {
+        return self.selectionHandle(at: point) != nil
+    }
+
+    private func selectionHandle(at point: CGPoint) -> UIView? {
+        guard let selection = self.textSelectionNode, selection.messageAction != nil else {
+            return nil
+        }
+        // The first and last handle can extend beyond the text container.
+        return selection.hitTest(self.view.convert(point, to: selection.view), with: nil)
+    }
+
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let handle = self.selectionHandle(at: point) {
+            return handle
+        }
         if let statusNode = self.statusNode, statusNode.supernode != nil, let result = statusNode.hitTest(self.view.convert(point, to: statusNode.view), with: event) {
             return result
         }
