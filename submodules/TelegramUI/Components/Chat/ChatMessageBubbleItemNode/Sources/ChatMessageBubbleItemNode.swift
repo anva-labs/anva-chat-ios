@@ -1028,6 +1028,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             guard let strongSelf = self else {
                 return .none
             }
+            // A long press here would select the word under the handle mid-drag.
+            if strongSelf.mainContainerNode.view.hitTest(location, with: nil) is TextSelectionNodeView {
+                return .none
+            }
             strongSelf.updateMainContainerActivationTarget(mosaicNode: nil)
             if !strongSelf.pressFrame().contains(location) {
                 return .none
