@@ -219,7 +219,14 @@ public final class InstantPageMultiTextAdapter: ASDisplayNode, TextNodeProtocol 
             }
             let localRange = NSRange(location: intersection.location - entry.charOffset, length: intersection.length)
             let slice = entry.item.attributedString.attributedSubstring(from: localRange)
-            let inline = inlineMarkdown(from: slice)
+            let inline: String
+            if case .code = entry.item.markdownContext?.kind {
+                // Code block content is raw source text: running it through `inlineMarkdown`
+                // splits on syntax-highlight colour runs and wraps each monospace run in backticks.
+                inline = slice.string.replacingOccurrences(of: instantPageInlineAttachmentPlaceholder, with: " ")
+            } else {
+                inline = inlineMarkdown(from: slice)
+            }
             if inline.isEmpty {
                 continue
             }
@@ -227,6 +234,9 @@ public final class InstantPageMultiTextAdapter: ASDisplayNode, TextNodeProtocol 
         }
         if segments.isEmpty {
             return ""
+        }
+        if segments.count == 1, case .code = segments[0].context?.kind {
+            return segments[0].inline
         }
 
         func quotePrefixed(_ text: String, depth: Int) -> String {
@@ -390,8 +400,52 @@ private func escapeSelectionTableCell(_ string: String) -> String {
 /// reading the same attributes the renderer wrote (font-based bold/italic/mono,
 /// strikethrough style, the TelegramTextAttributes.URL link item, custom emoji).
 private func inlineMarkdown(from slice: NSAttributedString) -> String {
+    struct InlineStyle: Equatable {
+        let bold: Bool
+        let italic: Bool
+        let mono: Bool
+        let strike: Bool
+        let url: String?
+    }
+
     let fullRange = NSRange(location: 0, length: slice.length)
     var result = ""
+    var pendingStyle: InlineStyle?
+    var pendingText = ""
+
+    func flushPending() {
+        guard let style = pendingStyle, !pendingText.isEmpty else {
+            pendingStyle = nil
+            pendingText = ""
+            return
+        }
+
+        var inner: String
+        if style.mono {
+            // Inline code takes no nested emphasis; emit the raw text in backticks.
+            inner = "`\(pendingText)`"
+        } else {
+            inner = escapeSelectionMarkdown(pendingText)
+            if style.strike { inner = "~~\(inner)~~" }
+            if style.bold && style.italic {
+                inner = "***\(inner)***"
+            } else if style.bold {
+                inner = "**\(inner)**"
+            } else if style.italic {
+                inner = "*\(inner)*"
+            }
+        }
+
+        if let url = style.url {
+            let needsBrackets = url.contains("(") || url.contains(")") || url.contains(" ")
+            let destination = needsBrackets ? "<\(url)>" : url
+            inner = "[\(inner)](\(destination))"
+        }
+
+        result += inner
+        pendingStyle = nil
+        pendingText = ""
+    }
 
     slice.enumerateAttributes(in: fullRange, options: []) { attributes, range, _ in
         // Every inline attachment (emoji / image / formula / button pill) occupies one
@@ -407,6 +461,7 @@ private func inlineMarkdown(from slice: NSAttributedString) -> String {
         // placeholder carries no real alt, so alt is best-effort; whole-message copy /
         // edit reconstruction have the true alt.
         if let emojiAttribute = attributes[ChatTextInputAttributes.customEmoji] as? ChatTextInputTextCustomEmojiAttribute {
+            flushPending()
             // Non-empty link text required: CommonMark drops `[](url)` on re-parse.
             let alt = substring.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? " " : substring
             result += "[\(escapeCustomEmojiMarkdownAlt(alt))](\(customEmojiMarkdownURL(fileId: emojiAttribute.fileId)))"
@@ -439,32 +494,20 @@ private func inlineMarkdown(from slice: NSAttributedString) -> String {
             }
         }
         let strike = attributes[.strikethroughStyle] != nil
+        let url = (attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.URL)] as? InstantPageUrlItem)?.url
 
-        var inner: String
-        if mono {
-            // Inline code takes no nested emphasis; emit the raw text in backticks.
-            inner = "`\(substring)`"
+        // Coalesce adjacent runs with the same markdown style (e.g. runs split by
+        // `InstantPageQuoteLeafAttribute` or colour) so inline code/emphasis stays one span.
+        let style = InlineStyle(bold: bold, italic: italic, mono: mono, strike: strike, url: url)
+        if style == pendingStyle {
+            pendingText += substring
         } else {
-            inner = escapeSelectionMarkdown(substring)
-            if strike { inner = "~~\(inner)~~" }
-            if bold && italic {
-                inner = "***\(inner)***"
-            } else if bold {
-                inner = "**\(inner)**"
-            } else if italic {
-                inner = "*\(inner)*"
-            }
+            flushPending()
+            pendingStyle = style
+            pendingText = substring
         }
-
-        if let urlItem = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.URL)] as? InstantPageUrlItem {
-            let url = urlItem.url
-            let needsBrackets = url.contains("(") || url.contains(")") || url.contains(" ")
-            let destination = needsBrackets ? "<\(url)>" : url
-            inner = "[\(inner)](\(destination))"
-        }
-
-        result += inner
     }
 
+    flushPending()
     return result
 }
