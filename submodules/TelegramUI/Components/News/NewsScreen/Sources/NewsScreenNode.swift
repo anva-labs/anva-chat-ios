@@ -1294,7 +1294,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private func performPreviewTextAction(_ action: ChatMessageFeedTextSelectionAction) {
         switch action {
         case let .copy(text):
-            storeAttributedTextInPasteboard(text)
+            storeMessageTextInPasteboard(text.string, entities: nil)
         case let .share(text):
             self.controller?.dismissPostMenu(then: { [weak self] in
                 guard let self, let controller = self.controller else {

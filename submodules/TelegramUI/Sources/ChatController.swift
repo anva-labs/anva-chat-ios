@@ -4675,7 +4675,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             
             switch action {
             case .copy:
-                storeAttributedTextInPasteboard(text)
+                storeMessageTextInPasteboard(text.string, entities: nil)
             case .share:
                 let f = { [weak self] in
                     guard let self else {

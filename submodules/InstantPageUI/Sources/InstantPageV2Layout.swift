@@ -1167,45 +1167,6 @@ func instantPageV2CenterShrunkCollages(in items: inout [InstantPageV2LaidOutItem
     return centeredAny
 }
 
-// MARK: - Markdown block context stamping helpers
-
-private func stampMarkdownContext(_ items: [InstantPageV2LaidOutItem], kind: InstantPageMarkdownBlockContext.Kind) {
-    for item in items {
-        switch item {
-        case let .text(textItem):
-            if textItem.textItem.markdownContext == nil {
-                textItem.textItem.markdownContext = InstantPageMarkdownBlockContext(kind: kind)
-            }
-        case let .codeBlock(block):
-            if block.textItem.markdownContext == nil {
-                block.textItem.markdownContext = InstantPageMarkdownBlockContext(kind: kind)
-            }
-        default:
-            break
-        }
-    }
-}
-
-/// Marks every text item produced by a blockquote's children as quoted (depth + 1),
-/// preserving each child's own kind (heading/list/paragraph/…).
-private func bumpQuoteDepth(_ items: [InstantPageV2LaidOutItem]) {
-    for item in items {
-        let target: InstantPageTextItem?
-        switch item {
-        case let .text(textItem): target = textItem.textItem
-        case let .codeBlock(block): target = block.textItem
-        default: target = nil
-        }
-        guard let target else { continue }
-        if var ctx = target.markdownContext {
-            ctx.quoteDepth += 1
-            target.markdownContext = ctx
-        } else {
-            target.markdownContext = InstantPageMarkdownBlockContext(kind: .paragraph, quoteDepth: 1)
-        }
-    }
-}
-
 /// Every block is laid out through here, at its structural path (`pathPrefix`), so this is where the items of a block
 /// the page marks in `noAnimatePaths` are flagged. The flag travels with each item through offsets, a container's
 /// concatenation and a collapsed quote's cut. Not inside a table cell or title (`kind == .cell`): those sequences
@@ -1250,10 +1211,8 @@ private func layoutBlockItems(
         return layoutBlock(inner, boundingWidth: boundingWidth, horizontalInset: horizontalInset, kind: kind,
                            isCover: true, previousItems: previousItems, isLast: isLast, pathPrefix: pathPrefix, context: &context)
     case let .title(text):
-        let titleItems = layoutSimpleText(text, category: .header, boundingWidth: boundingWidth,
-                                          horizontalInset: horizontalInset, context: &context)
-        stampMarkdownContext(titleItems, kind: .title)
-        return titleItems
+        return layoutSimpleText(text, category: .header, boundingWidth: boundingWidth,
+                                horizontalInset: horizontalInset, context: &context)
     case let .subtitle(text):
         return layoutSimpleText(text, category: .subheader, boundingWidth: boundingWidth,
                                 horizontalInset: horizontalInset, context: &context)
@@ -2340,7 +2299,6 @@ private func layoutTable(
                         context: &context
                     )
                     context.quoteNodeOverride = savedQuoteNodeOverride
-                    stampMarkdownContext(cellLayout.items, kind: .tableCell(row: i, column: k, isHeader: cell.header))
                     subLayout = cellLayout
                     subLayoutHeight = cellLayout.contentSize.height
                     isEmptyRow = false
@@ -3124,7 +3082,6 @@ private func layoutHeading(
         fitToWidth: context.fitToWidth,
         computeRevealCharacterRects: context.computeRevealCharacterRects
     )
-    stampMarkdownContext(items, kind: .heading(level: max(1, min(6, Int(level)))))
     return items
 }
 
@@ -3347,7 +3304,6 @@ private func layoutCodeBlock(
         computeRevealCharacterRects: context.computeRevealCharacterRects
     )
     guard let textItem = textItem else { return [] }
-    textItem.markdownContext = InstantPageMarkdownBlockContext(kind: .code(language: language))
 
     // The text items are true font line boxes (ascent headroom above the caps, descent below the
     // last baseline). Subtract that overhead so the VISIBLE gap from the band to the glyphs equals
@@ -3699,10 +3655,6 @@ private func layoutBlockQuote(
     result.insert(.quoteFrame(frameItem), at: 0)
     result.append(instantPageV2BlockQuoteIcon(boundingWidth: boundingWidth, horizontalInset: horizontalInset, color: context.theme.quoteAccentColor, rtl: context.rtl))
 
-    // Caption items (appended above) are also bumped to quoteDepth 1 and will render with a
-    // `>` prefix. The whole-message markdown converter drops blockquote captions entirely, and
-    // markdown-sent quotes carry empty captions, so this is benign.
-    bumpQuoteDepth(result)
     return result
 }
 
@@ -3857,8 +3809,6 @@ private func layoutQuoteText(
         result.insert(.quoteFrame(frameItem), at: 0)
         result.append(instantPageV2BlockQuoteIcon(boundingWidth: boundingWidth, horizontalInset: horizontalInset, color: accent, rtl: context.rtl))
     }
-
-    bumpQuoteDepth(result)
 
     return result
 }
@@ -4046,14 +3996,6 @@ private func layoutList(
             effectiveItem = .text(.plain(" "), num, checked)
         }
 
-        // Derive the markdown marker string and checked state from the original item.
-        let markdownMarker: String
-        switch markerKind {
-        case let .number(string, _): markdownMarker = string.string
-        default: markdownMarker = "-"
-        }
-        let markdownChecked: Bool? = item.checked
-
         switch effectiveItem {
         case let .text(text, _, _):
             // Layout text content.
@@ -4100,7 +4042,6 @@ private func layoutList(
                 color: context.theme.textCategories.paragraph.color,
                 checkboxPath: itemCheckboxPath
             )))
-            stampMarkdownContext(textLaidOutItems, kind: .listItem(ordered: ordered, marker: markdownMarker, checked: markdownChecked))
             result.append(contentsOf: textLaidOutItems)
             contentHeight += textSize.height
 
@@ -4149,11 +4090,6 @@ private func layoutList(
                     blockMaxY = max(blockMaxY, ti.frame.maxY)
                 }
 
-                // Nil-guard in stampMarkdownContext preserves any richer kind (e.g. .heading)
-                // already stamped by a child block's own layout. So a heading nested inside a
-                // .blocks list item keeps .heading, not .listItem — multi-block list items are
-                // a documented best-effort case for markdown reconstruction.
-                stampMarkdownContext(translatedItems, kind: .listItem(ordered: ordered, marker: markdownMarker, checked: markdownChecked))
                 result.append(contentsOf: translatedItems)
                 contentHeight = blockMaxY
                 previousBlock = subBlock
