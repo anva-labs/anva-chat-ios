@@ -511,7 +511,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             
             switch action {
             case .copy:
-                storeAttributedTextInPasteboard(text)
+                storeMessageTextInPasteboard(text.string, entities: nil)
                 
                 let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
                 let undoController = UndoOverlayController(presentationData: presentationData, content: .copy(text: presentationData.strings.Conversation_TextCopied), elevatedLayout: false, animateInAsReplacement: false, appearance: UndoOverlayController.Appearance(isBlurred: true), action: { _ in true })
